@@ -220,19 +220,9 @@ class _ManagerPageState extends State<ManagerPage> with TickerProviderStateMixin
           content: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              TextField(
-                controller: nameController,
-                decoration: const InputDecoration(labelText: 'Item Name'),
-              ),
-              TextField(
-                controller: categoryController,
-                decoration: const InputDecoration(labelText: 'Category'),
-              ),
-              TextField(
-                controller: priceController,
-                keyboardType: TextInputType.number,
-                decoration: const InputDecoration(labelText: 'Price'),
-              ),
+              TextField(controller: nameController, decoration: const InputDecoration(labelText: 'Item Name')),
+              TextField(controller: categoryController, decoration: const InputDecoration(labelText: 'Category')),
+              TextField(controller: priceController, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Price')),
             ],
           ),
           actions: <Widget>[
@@ -263,7 +253,6 @@ class _ManagerPageState extends State<ManagerPage> with TickerProviderStateMixin
                   if (mounted) Navigator.of(context).pop();
                 } catch (e) {
                   _showSnackBar('Failed to update item: ${e.toString()}');
-                  // Removed print statement as per request
                 }
               },
               child: const Text('Save'),
@@ -295,7 +284,6 @@ class _ManagerPageState extends State<ManagerPage> with TickerProviderStateMixin
                 if (mounted) Navigator.pop(context); // Close dialog
               } catch (e) {
                 _showSnackBar('Failed to remove item: ${e.toString()}');
-                // Removed print statement as per request
               }
             },
             child: const Text("Delete"),
@@ -319,26 +307,13 @@ class _ManagerPageState extends State<ManagerPage> with TickerProviderStateMixin
           content: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              TextField(
-                controller: _addMenuItemNameController,
-                decoration: const InputDecoration(labelText: "Item Name"),
-              ),
-              TextField(
-                controller: _addMenuItemPriceController,
-                decoration: const InputDecoration(labelText: "Price"),
-                keyboardType: TextInputType.number,
-              ),
-              TextField(
-                controller: _addMenuItemCategoryController,
-                decoration: const InputDecoration(labelText: "Category (e.g., Appetizer, Main, Dessert)"),
-              ),
+              TextField(controller: _addMenuItemNameController, decoration: const InputDecoration(labelText: "Item Name")),
+              TextField(controller: _addMenuItemPriceController, decoration: const InputDecoration(labelText: "Price"), keyboardType: TextInputType.number),
+              TextField(controller: _addMenuItemCategoryController, decoration: const InputDecoration(labelText: "Category (e.g., Appetizer, Main, Dessert)")),
             ],
           ),
           actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: const Text("Cancel"),
-            ),
+            TextButton(onPressed: () => Navigator.pop(context), child: const Text("Cancel")),
             ElevatedButton(
               onPressed: _addMenuItemToFirestore, // Call the Firestore function
               child: const Text("Add"),
@@ -776,78 +751,77 @@ class _ManagerPageState extends State<ManagerPage> with TickerProviderStateMixin
 
   // Widget to build the Orders Section using StreamBuilder
   Widget _buildOrdersSection() {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        const Text("Current Orders:", style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
-        const SizedBox(height: 10),
-        StreamBuilder<QuerySnapshot>(
-          stream: _firestore.collection('orders').orderBy('orderTime', descending: true).snapshots(),
-          builder: (context, snapshot) {
-            if (snapshot.hasError) {
-              return Center(child: Text('Error loading orders: ${snapshot.error}'));
-            }
+  return Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      const Text("Current Orders:", style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
+      const SizedBox(height: 10),
+      StreamBuilder<QuerySnapshot>(
+        stream: _firestore.collection('orders').orderBy('orderTime', descending: true).snapshots(),
+        builder: (context, snapshot) {
+          if (snapshot.hasError) {
+            return Center(child: Text('Error loading orders: ${snapshot.error}'));
+          }
 
-            if (snapshot.connectionState == ConnectionState.waiting) {
-              return const Center(child: CircularProgressIndicator());
-            }
+          if (snapshot.connectionState == ConnectionState.waiting) {
+            return const Center(child: CircularProgressIndicator());
+          }
 
-            if (!snapshot.hasData || snapshot.data!.docs.isEmpty) {
-              return const Center(child: Text('No active orders found.'));
-            }
+          if (!snapshot.hasData || snapshot.data!.docs.isEmpty) {
+            return const Center(child: Text('No active orders found.'));
+          }
 
-            return ListView.builder(
-              shrinkWrap: true,
-              physics: const NeverScrollableScrollPhysics(),
-              itemCount: snapshot.data!.docs.length,
-              itemBuilder: (context, index) {
-                DocumentSnapshot document = snapshot.data!.docs[index];
-                Map<String, dynamic> order = document.data()! as Map<String, dynamic>;
+          return ListView.builder(
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            itemCount: snapshot.data!.docs.length,
+            itemBuilder: (context, index) {
+              DocumentSnapshot document = snapshot.data!.docs[index];
+              Map<String, dynamic> order = document.data()! as Map<String, dynamic>;
 
-                return Card(
-                  child: ListTile(
-                    title: Text('Order ID: ${order['orderId'] ?? 'N/A'} (Table: ${order['tableNo'] ?? 'N/A'})'),
-                    subtitle: Text('Status: ${order['status'] ?? 'N/A'}'),
-                    trailing: DropdownButton<String>(
-                      value: order['status'],
-                      items: <String>['Pending', 'Preparing', 'Ready', 'Served', 'Cancelled']
-                          .map<DropdownMenuItem<String>>((String value) {
-                        return DropdownMenuItem<String>(
-                          value: value,
-                          child: Text(value),
-                        );
-                      }).toList(),
-                      onChanged: (String? newValue) {
-                        if (newValue != null) {
-                          _updateOrderStatus(document.id, newValue);
-                        }
-                      },
+              return Card(
+                child: ListTile(
+                  title: Text('Order ID: ${order['orderId'] ?? 'N/A'} (Table: ${order['tableNo'] ?? 'N/A'})'),
+                  // Show status but disable editing
+                  subtitle: Text('Status: ${order['status'] ?? 'N/A'}'),
+                  trailing: Chip(
+                    label: Text(
+                      order['status'] ?? 'N/A',
+                      style: const TextStyle(color: Colors.white),
                     ),
-                    onTap: () {
-                      _showOrderDetailsDialog(order);
-                    },
+                    backgroundColor: _getStatusColor(order['status']),
                   ),
-                );
-              },
-            );
-          },
-        ),
-      ],
-    );
-  }
+                  onTap: () {
+                    _showOrderDetailsDialog(order);
+                  },
+                ),
+              );
+            },
+          );
+        },
+      ),
+    ],
+  );
+}
 
-  // Function to update order status in Firestore
-  void _updateOrderStatus(String docId, String newStatus) async {
-    try {
-      await _firestore.collection('orders').doc(docId).update({
-        'status': newStatus,
-      });
-      _showSnackBar('Order status updated to $newStatus');
-    } catch (e) {
-      _showSnackBar('Failed to update order status: ${e.toString()}');
-      // Removed print statement as per request
-    }
+// Optional helper to set color based on status
+Color _getStatusColor(String? status) {
+  switch (status) {
+    case 'Pending':
+      return Colors.orange;
+    case 'Preparing':
+      return Colors.blue;
+    case 'Ready':
+      return Colors.green;
+    case 'Served':
+      return Colors.grey;
+    case 'Cancelled':
+      return Colors.red;
+    default:
+      return Colors.black54;
   }
+}
+
 
   // Dialog to show order details
   void _showOrderDetailsDialog(Map<String, dynamic> order) {
@@ -1063,7 +1037,6 @@ class _ManagerPageState extends State<ManagerPage> with TickerProviderStateMixin
   // Dialog to show bill details
   void _showBillDetailsDialog(Map<String, dynamic> bill) {
     double itemTotal = 0;
-    // Ensure 'items' is a List<dynamic> before iterating
     List<dynamic> items = bill['items'] as List<dynamic>? ?? [];
     for (var item in items) {
       if (item is Map<String, dynamic>) {

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
-
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 
 class SettingsPage extends StatefulWidget {
   final String role;
@@ -7,20 +8,19 @@ class SettingsPage extends StatefulWidget {
   const SettingsPage({super.key, required this.role});
 
   @override
-  State<SettingsPage> createState() => _ManagerSettingsPageState();
+  State<SettingsPage> createState() => _SettingsPageState();
 }
 
-class _ManagerSettingsPageState extends State<SettingsPage> {
+class _SettingsPageState extends State<SettingsPage> {
+  final FirebaseFirestore _firestore = FirebaseFirestore.instance;
+  final FirebaseAuth _auth = FirebaseAuth.instance;
+
   bool notificationsEnabled = true;
   bool darkModeEnabled = false;
   String selectedLanguage = 'English';
 
-  String managerName = 'John Doe';
-  String username = 'john_manager';
-  String phoneNumber = '+1234567890';
-  String age = '35';
-  String gender = 'Male';
-  String email = 'john@example.com';
+  Map<String, dynamic> _userProfileData = {};
+  bool _isProfileLoading = true;
   ImageProvider? profileImage;
 
   bool _obscureCurrentPassword = true;
@@ -29,10 +29,68 @@ class _ManagerSettingsPageState extends State<SettingsPage> {
 
   bool get isManager => widget.role.toLowerCase() == 'manager';
 
-  
+  @override
+  void initState() {
+    super.initState();
+    _fetchUserProfile();
+  }
 
-@override
+  Future<void> _fetchUserProfile() async {
+    final user = _auth.currentUser;
+    if (user == null) {
+      if (mounted) {
+        _showSnackBar('User not logged in.');
+        setState(() => _isProfileLoading = false);
+      }
+      return;
+    }
+
+    try {
+      final userDoc = await _firestore.collection('users').doc(user.uid).get();
+      if (userDoc.exists) {
+        if (mounted) {
+          setState(() {
+            _userProfileData = userDoc.data()!;
+            _isProfileLoading = false;
+          });
+        }
+      } else {
+        if (mounted) {
+          _showSnackBar('User profile not found in Firestore.');
+          setState(() => _isProfileLoading = false);
+        }
+      }
+    } catch (e) {
+      if (mounted) {
+        _showSnackBar('Failed to load profile: ${e.toString()}');
+        setState(() => _isProfileLoading = false);
+      }
+    }
+  }
+
+  void _showSnackBar(String message) {
+    if (mounted) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(message)));
+    }
+  }
+
+  void _handleProfileSettingsTap() {
+    if (_userProfileData.isNotEmpty) {
+      _showEditProfileDialog();
+    } else {
+      _showSnackBar('Profile data is not available yet. Please try again.');
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
+    if (_isProfileLoading) {
+      return const Scaffold(
+        body: Center(child: CircularProgressIndicator()),
+      );
+    }
+
     return Scaffold(
       appBar: AppBar(
         title: const Text('Settings'),
@@ -46,25 +104,36 @@ class _ManagerSettingsPageState extends State<SettingsPage> {
           const ListTile(
             title: Text(
               'Account Settings',
-              style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Colors.blue),
+              style: TextStyle(
+                  fontSize: 16, fontWeight: FontWeight.bold, color: Colors.blue),
             ),
           ),
+          // Profile Settings - always enabled
           ListTile(
             leading: const Icon(Icons.person),
             title: const Text('Profile Settings'),
-            onTap: _showEditProfileDialog,
+            onTap: _handleProfileSettingsTap,
           ),
-          if (isManager) // Only manager can change password
-            ListTile(
-              leading: const Icon(Icons.lock),
-              title: const Text('Change Password'),
-              onTap: _showChangePasswordDialog,
+          // Change Password - only enabled for Manager
+          ListTile(
+            leading: Icon(Icons.lock, color: isManager ? Colors.black : Colors.grey),
+            title: Text(
+              'Change Password',
+              style: TextStyle(
+                color: isManager ? Colors.black : Colors.grey,
+              ),
             ),
+            enabled: isManager,
+            onTap: isManager
+                ? _showChangePasswordDialog
+                : () => _showSnackBar("Only managers can change password"),
+          ),
           const Divider(),
           const ListTile(
             title: Text(
               'App Settings',
-              style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Colors.blue),
+              style: TextStyle(
+                  fontSize: 16, fontWeight: FontWeight.bold, color: Colors.blue),
             ),
           ),
           SwitchListTile(
@@ -100,7 +169,8 @@ class _ManagerSettingsPageState extends State<SettingsPage> {
                 }
               },
               items: ['English', 'Spanish', 'French', 'German']
-                  .map<DropdownMenuItem<String>>((value) => DropdownMenuItem(value: value, child: Text(value)))
+                  .map((value) =>
+                      DropdownMenuItem(value: value, child: Text(value)))
                   .toList(),
             ),
           ),
@@ -108,7 +178,8 @@ class _ManagerSettingsPageState extends State<SettingsPage> {
           const ListTile(
             title: Text(
               'About',
-              style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Colors.blue),
+              style: TextStyle(
+                  fontSize: 16, fontWeight: FontWeight.bold, color: Colors.blue),
             ),
           ),
           ListTile(
@@ -132,12 +203,23 @@ class _ManagerSettingsPageState extends State<SettingsPage> {
   }
 
   void _showEditProfileDialog() {
-    final nameController = TextEditingController(text: managerName);
-    final usernameController = TextEditingController(text: username);
-    final phoneController = TextEditingController(text: phoneNumber);
-    final ageController = TextEditingController(text: age);
-    final emailController = TextEditingController(text: email);
-    final genderController = TextEditingController(text: gender);
+    final nameController =
+        TextEditingController(text: _userProfileData['name'] ?? '');
+    final usernameController =
+        TextEditingController(text: _userProfileData['username'] ?? '');
+    final phoneController =
+        TextEditingController(text: _userProfileData['phone'] ?? '');
+    final ageController =
+        TextEditingController(text: _userProfileData['age'] ?? '');
+    final emailController =
+        TextEditingController(text: _userProfileData['username'] ?? '');
+    final genderController =
+        TextEditingController(text: _userProfileData['gender'] ?? '');
+
+    if (_userProfileData.isEmpty) {
+      _showSnackBar('Profile data not yet loaded. Please try again.');
+      return;
+    }
 
     showDialog(
       context: context,
@@ -148,24 +230,23 @@ class _ManagerSettingsPageState extends State<SettingsPage> {
             children: [
               GestureDetector(
                 onTap: () {
-                  setState(() {
-                    profileImage = const AssetImage('assets/manager_dummy.png');
-                  });
-                  Navigator.pop(context);
-                  _showEditProfileDialog(); // re-open to refresh UI
+                  _showSnackBar('Profile image change is not yet implemented.');
                 },
                 child: CircleAvatar(
                   radius: 40,
-                  backgroundImage: profileImage ?? const AssetImage('assets/placeholder.png'),
-                  child: profileImage == null ? const Icon(Icons.add_a_photo) : null,
+                  backgroundImage:
+                      profileImage ?? const AssetImage('assets/placeholder.png'),
+                  child: profileImage == null
+                      ? const Icon(Icons.add_a_photo)
+                      : null,
                 ),
               ),
               const SizedBox(height: 12),
               TextField(controller: nameController, decoration: const InputDecoration(labelText: 'Name')),
-              TextField(controller: usernameController, decoration: const InputDecoration(labelText: 'Username'), enabled: isManager),
+              TextField(controller: usernameController, decoration: const InputDecoration(labelText: 'Username'), readOnly: true),
               TextField(controller: ageController, decoration: const InputDecoration(labelText: 'Age')),
-              TextField(controller: phoneController, decoration: const InputDecoration(labelText: 'Phone Number'), enabled: isManager),
-              TextField(controller: emailController, decoration: const InputDecoration(labelText: 'Email'), enabled: isManager),
+              TextField(controller: phoneController, decoration: const InputDecoration(labelText: 'Phone Number')),
+              TextField(controller: emailController, decoration: const InputDecoration(labelText: 'Email'), readOnly: true),
               TextField(controller: genderController, decoration: const InputDecoration(labelText: 'Gender')),
             ],
           ),
@@ -173,16 +254,14 @@ class _ManagerSettingsPageState extends State<SettingsPage> {
         actions: [
           TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
           ElevatedButton(
-            onPressed: () {
-              setState(() {
-                managerName = nameController.text;
-                username = usernameController.text;
-                phoneNumber = phoneController.text;
-                age = ageController.text;
-                email = emailController.text;
-                gender = genderController.text;
-              });
-              Navigator.pop(context);
+            onPressed: () async {
+              await _updateProfileInFirestore(
+                name: nameController.text.trim(),
+                age: ageController.text.trim(),
+                phone: phoneController.text.trim(),
+                gender: genderController.text.trim(),
+              );
+              if (mounted) Navigator.pop(context);
             },
             child: const Text('Save'),
           ),
@@ -191,7 +270,31 @@ class _ManagerSettingsPageState extends State<SettingsPage> {
     );
   }
 
+  Future<void> _updateProfileInFirestore({
+    required String name,
+    required String age,
+    required String phone,
+    required String gender,
+  }) async {
+    final user = _auth.currentUser;
+    if (user == null) {
+      _showSnackBar('User not logged in.');
+      return;
+    }
 
+    try {
+      await _firestore.collection('users').doc(user.uid).update({
+        'name': name,
+        'age': age,
+        'phone': phone,
+        'gender': gender,
+      });
+      _showSnackBar('Profile updated successfully!');
+      _fetchUserProfile();
+    } catch (e) {
+      _showSnackBar('Failed to update profile: ${e.toString()}');
+    }
+  }
 
   void _showChangePasswordDialog() {
     final currentPasswordController = TextEditingController();
@@ -201,11 +304,10 @@ class _ManagerSettingsPageState extends State<SettingsPage> {
     showDialog(
       context: context,
       builder: (context) => StatefulBuilder(
-        builder: (context, setState) => AlertDialog(
+        builder: (context, setModalState) => AlertDialog(
           title: const Text('Change Password'),
           content: SingleChildScrollView(
             child: Column(
-              mainAxisSize: MainAxisSize.min,
               children: [
                 TextField(
                   controller: currentPasswordController,
@@ -213,9 +315,12 @@ class _ManagerSettingsPageState extends State<SettingsPage> {
                   decoration: InputDecoration(
                     labelText: 'Current Password',
                     suffixIcon: IconButton(
-                      icon: Icon(_obscureCurrentPassword ? Icons.visibility_off : Icons.visibility),
+                      icon: Icon(_obscureCurrentPassword
+                          ? Icons.visibility_off
+                          : Icons.visibility),
                       onPressed: () {
-                        setState(() => _obscureCurrentPassword = !_obscureCurrentPassword);
+                        setModalState(() =>
+                            _obscureCurrentPassword = !_obscureCurrentPassword);
                       },
                     ),
                   ),
@@ -226,9 +331,12 @@ class _ManagerSettingsPageState extends State<SettingsPage> {
                   decoration: InputDecoration(
                     labelText: 'New Password',
                     suffixIcon: IconButton(
-                      icon: Icon(_obscureNewPassword ? Icons.visibility_off : Icons.visibility),
+                      icon: Icon(_obscureNewPassword
+                          ? Icons.visibility_off
+                          : Icons.visibility),
                       onPressed: () {
-                        setState(() => _obscureNewPassword = !_obscureNewPassword);
+                        setModalState(() =>
+                            _obscureNewPassword = !_obscureNewPassword);
                       },
                     ),
                   ),
@@ -239,9 +347,13 @@ class _ManagerSettingsPageState extends State<SettingsPage> {
                   decoration: InputDecoration(
                     labelText: 'Confirm New Password',
                     suffixIcon: IconButton(
-                      icon: Icon(_obscureConfirmPassword ? Icons.visibility_off : Icons.visibility),
+                      icon: Icon(_obscureConfirmPassword
+                          ? Icons.visibility_off
+                          : Icons.visibility),
                       onPressed: () {
-                        setState(() => _obscureConfirmPassword = !_obscureConfirmPassword);
+                        setModalState(() =>
+                            _obscureConfirmPassword =
+                                !_obscureConfirmPassword);
                       },
                     ),
                   ),
@@ -252,9 +364,24 @@ class _ManagerSettingsPageState extends State<SettingsPage> {
           actions: [
             TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
             ElevatedButton(
-              onPressed: () {
-                // Change password logic
-                Navigator.pop(context);
+              onPressed: () async {
+                final currentPassword = currentPasswordController.text.trim();
+                final newPassword = newPasswordController.text.trim();
+                final confirmPassword =
+                    confirmPasswordController.text.trim();
+
+                if (newPassword != confirmPassword) {
+                  _showSnackBar('New password and confirmation do not match.');
+                  return;
+                }
+
+                if (currentPassword.isEmpty || newPassword.isEmpty) {
+                  _showSnackBar('All password fields are required.');
+                  return;
+                }
+
+                await _changePassword(currentPassword, newPassword);
+                if (mounted) Navigator.pop(context);
               },
               child: const Text('Change Password'),
             ),
@@ -262,5 +389,34 @@ class _ManagerSettingsPageState extends State<SettingsPage> {
         ),
       ),
     );
+  }
+
+  Future<void> _changePassword(
+      String currentPassword, String newPassword) async {
+    final user = _auth.currentUser;
+    if (user == null) {
+      _showSnackBar('User not logged in.');
+      return;
+    }
+
+    try {
+      final AuthCredential credential = EmailAuthProvider.credential(
+        email: user.email!,
+        password: currentPassword,
+      );
+
+      await user.reauthenticateWithCredential(credential);
+      await user.updatePassword(newPassword);
+
+      _showSnackBar('Password changed successfully!');
+    } on FirebaseAuthException catch (e) {
+      if (e.code == 'wrong-password') {
+        _showSnackBar('Incorrect current password.');
+      } else {
+        _showSnackBar('Failed to change password: ${e.message}');
+      }
+    } catch (e) {
+      _showSnackBar('An unexpected error occurred: ${e.toString()}');
+    }
   }
 }
